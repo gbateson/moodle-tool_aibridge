@@ -136,10 +136,12 @@ foreach ($providers as $retiring) {
         'newmodel' => s($newmodel),
     ];
     $message = get_string(($retirement['time'] > time()) ? 'modelretiring' : 'modelretired', 'tool_aibridge', $a);
-    $button = $OUTPUT->single_button(
+    // A link, not a button: notifications are cleaned, which removes forms.
+    $button = html_writer::div(html_writer::link(
         new moodle_url($baseurl, ['action' => 'changemodel', 'id' => $retiring->get_id(), 'sesskey' => sesskey()]),
-        get_string('changemodel', 'tool_aibridge', $newmodel)
-    );
+        get_string('changemodel', 'tool_aibridge', $newmodel),
+        ['class' => 'btn btn-light text-dark border-dark font-weight-normal']
+    ), 'mt-2');
     echo $OUTPUT->notification($message . $button, 'warning', false);
 }
 
