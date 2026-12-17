@@ -75,6 +75,17 @@ if ($provider && $action) {
         case 'test':
             $testresponse = \tool_aibridge\manager::test($provider, $context, $USER->id);
             break;
+        case 'changemodel':
+            // A provider whose model is being shut down changes to the preset that replaces it.
+            if ($retirement = $provider->get_retirement()) {
+                $provider = $provider->change_to_preset($retirement['preset']);
+                redirect($baseurl, get_string('modelchanged', 'tool_aibridge', (object) [
+                    'name' => $provider->get_name(),
+                    'model' => $provider->get_record()->model,
+                ]));
+            }
+            redirect($baseurl);
+            break;
     }
 }
 
@@ -110,6 +121,28 @@ if ($testresponse) {
 echo html_writer::tag('p', get_string('providersintro', 'tool_aibridge'));
 
 $providers = provider::get_manageable($context, $USER->id);
+
+// Warn about providers whose models are being shut down, with a button to change each one.
+foreach ($providers as $retiring) {
+    $retirement = $retiring->get_retirement();
+    if (!$retirement || !$retiring->can_edit($USER->id)) {
+        continue;
+    }
+    $newmodel = \tool_aibridge\presets::get_presets()[$retirement['preset']]['model'];
+    $a = (object) [
+        'name' => s($retiring->get_name()),
+        'model' => s($retiring->get_record()->model),
+        'date' => userdate($retirement['time'], get_string('strftimedate', 'langconfig'), 'UTC'),
+        'newmodel' => s($newmodel),
+    ];
+    $message = get_string(($retirement['time'] > time()) ? 'modelretiring' : 'modelretired', 'tool_aibridge', $a);
+    $button = $OUTPUT->single_button(
+        new moodle_url($baseurl, ['action' => 'changemodel', 'id' => $retiring->get_id(), 'sesskey' => sesskey()]),
+        get_string('changemodel', 'tool_aibridge', $newmodel)
+    );
+    echo $OUTPUT->notification($message . $button, 'warning', false);
+}
+
 if (empty($providers)) {
     echo $OUTPUT->notification(get_string('noproviders', 'tool_aibridge'), 'info');
 } else {

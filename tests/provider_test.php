@@ -205,6 +205,62 @@ final class provider_test extends \advanced_testcase {
     }
 
     /**
+     * A provider whose model is being shut down can change to the preset that
+     * replaces it, keeping its name, key and default values.
+     */
+    public function test_change_to_preset(): void {
+        $this->resetAfterTest();
+        $provider = $this->get_generator()->create_provider([
+            'preset' => 'openaitts',
+            'name' => 'My voices',
+            'apikey' => 'sk-voices',
+            'tokendefaults' => json_encode(['VOICE' => 'nova', 'AUDIOFORMAT' => 'mp3']),
+        ]);
+        $retirement = $provider->get_retirement();
+        $this->assertSame('openaiaudio', $retirement['preset']);
+        $this->assertSame(gmmktime(0, 0, 0, 1, 6, 2027), $retirement['time']);
+
+        $provider = $provider->change_to_preset('openaiaudio');
+        $record = $provider->get_record();
+        $this->assertSame('My voices', $provider->get_name());
+        $this->assertSame('sk-voices', $provider->get_apikey());
+        $this->assertSame('gpt-audio-1.5', $record->model);
+        $this->assertSame('https://api.openai.com/v1/chat/completions', $record->url);
+        $tokens = $provider->get_token_defaults();
+        $this->assertSame('nova', $tokens['VOICE']);
+        $this->assertSame('Speak clearly, at a natural pace.', $tokens['STYLE']);
+        $this->assertNull($provider->get_retirement());
+        $this->assertCount(13, $provider->get_voices());
+        $this->assertSame('https://www.openai.fm/', $provider->get_voices_url());
+
+        // Only to a preset that does the same thing.
+        $this->expectException(\coding_exception::class);
+        $provider->change_to_preset('openai');
+    }
+
+    /**
+     * The OpenAI speech preset puts the text in a script, and its audio is
+     * found in the reply.
+     */
+    public function test_openai_audio_preset(): void {
+        $this->resetAfterTest();
+        $provider = $this->get_generator()->create_provider(['preset' => 'openaiaudio']);
+        $template = $provider->get_record()->requesttemplate;
+        $body = json_decode(caller::substitute_escaped($template, $provider->get_token_defaults() +
+                ['TEXT' => 'What is "your" favourite season?', 'MODEL' => 'gpt-audio-1.5']), true);
+        $this->assertSame('<script>What is "your" favourite season?</script>', end($body['messages'])['content']);
+        $this->assertSame(['voice' => 'marin', 'format' => 'mp3'], $body['audio']);
+
+        $mp3 = "ID3\x04\x00\x00\x00\x00\x00\x00audio";
+        $reply = json_encode(['choices' => [['message' => ['audio' => ['data' => base64_encode($mp3),
+                'transcript' => 'Hello.']]]]]);
+        $action = new action\generate_speech(SYSCONTEXTID, get_admin()->id, 'Hello.');
+        $response = $action->parse_reply($reply, [], $provider);
+        $this->assertSame($mp3, $response->get_audio());
+        $this->assertSame('audio/mpeg', $response->get_mimetype());
+    }
+
+    /**
      * Get the names of some providers.
      *
      * @param provider[] $providers

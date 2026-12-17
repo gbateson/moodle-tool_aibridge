@@ -261,6 +261,46 @@ class provider {
     }
 
     /**
+     * Is the provider's model being shut down? If so, when, and to which
+     * preset can the provider change (see change_to_preset())?
+     *
+     * @return array|null ['time' => int (when it stops), 'preset' => string], or null if the model is not retiring.
+     */
+    public function get_retirement(): ?array {
+        $model = strtolower(trim((string) $this->record->model));
+        $retiring = presets::get_retiring_models();
+        if (!isset($retiring[$model])) {
+            return null;
+        }
+        return [
+            'time' => (new \DateTimeImmutable($retiring[$model]['date'], new \DateTimeZone('UTC')))->getTimestamp(),
+            'preset' => $retiring[$model]['preset'],
+        ];
+    }
+
+    /**
+     * Change a provider to a preset, e.g. when its model is being shut down:
+     * the preset's address, model and templates replace the provider's. The
+     * provider keeps its name, API key, sharing and limits, and its own
+     * default values, e.g. its voice; those it does not have come from the preset.
+     *
+     * @param string $preset the preset's name, e.g. "openaiaudio".
+     * @return provider the changed provider.
+     */
+    public function change_to_preset(string $preset): provider {
+        $fields = presets::get_presets()[$preset] ?? null;
+        if ($fields === null || $fields['capability'] !== $this->get_capability()) {
+            throw new \coding_exception('A provider can only change to a preset with the same capability.');
+        }
+        $defaults = json_decode((string) ($fields['tokendefaults'] ?? ''), true);
+        $tokens = array_merge(is_array($defaults) ? $defaults : [], $this->get_token_defaults());
+        unset($fields['name'], $fields['capability']);
+        $fields['tokendefaults'] = presets::json($tokens);
+        $fields['id'] = $this->get_id();
+        return self::save((object) $fields);
+    }
+
+    /**
      * Read a list of voices, separated by commas. An item is a voice, or a
      * voice, "=", and the name to show.
      *

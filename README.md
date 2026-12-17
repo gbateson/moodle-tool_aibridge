@@ -319,6 +319,15 @@ from `$provider->get_voices()`: the voices of the preset it was made from
 gives a page where people can hear them: the default value `VOICES_URL`, or
 else the preset's page.
 
+OpenAI is shutting down its speech models (`tts-1`, `tts-1-hd` and
+`gpt-4o-mini-tts`) on 6 January 2027, so the "OpenAI speech" preset uses
+`gpt-audio-1.5` through Chat Completions, with a request template that tells
+it to read the text word for word, rather than answer it. The providers page
+warns about providers that use a model that is being shut down, with a
+button that changes each one to the preset that replaces it, keeping its
+name, API key, sharing and default values (`$provider->get_retirement()`,
+`$provider->change_to_preset()`).
+
 Files are sent in the request, as base64, or, for large files such as long
 recordings and videos, uploaded first ("Files: Uploaded first"), so that
 the request refers to them. The "Gemini (large files)" preset uploads them
