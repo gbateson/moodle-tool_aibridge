@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'tool_aibridge';
-$plugin->version   = 2026111410;
-$plugin->release   = '2026-11-15 (10)';
+$plugin->version   = 2026121700;
+$plugin->release   = '2026-12-17 (00)';
 $plugin->requires  = 2021051700; // Moodle 3.11.
 $plugin->maturity  = MATURITY_ALPHA;

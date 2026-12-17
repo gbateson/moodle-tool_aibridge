@@ -312,6 +312,13 @@ Values are JSON-escaped, so put quotes round string tokens (`"{{PROMPT}}"`)
 but not round numbers (`{{MAXTOKENS}}`). "Default values" give tokens a value,
 e.g. `{"VOICE": "alloy", "MAXTOKENS": "2000"}`.
 
+A speech provider's voices, e.g. for a menu where teachers choose one, come
+from `$provider->get_voices()`: the voices of the preset it was made from
+(OpenAI, Gemini or ElevenLabs), with any others in its `VOICES_FEMALE`,
+`VOICES_MALE`, `VOICES` and `VOICE` default values. `$provider->get_voices_url()`
+gives a page where people can hear them: the default value `VOICES_URL`, or
+else the preset's page.
+
 Files are sent in the request, as base64, or, for large files such as long
 recordings and videos, uploaded first ("Files: Uploaded first"), so that
 the request refers to them. The "Gemini (large files)" preset uploads them

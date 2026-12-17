@@ -213,6 +213,72 @@ class provider {
     }
 
     /**
+     * Get the voices of a speech provider, for a menu: those of the preset
+     * it was made from, if any, then any others in its default values
+     * VOICES_FEMALE, VOICES_MALE, VOICES and VOICE.
+     *
+     * @return array voice => ['name' => string, 'gender' => 'female', 'male' or ''], female voices first.
+     */
+    public function get_voices(): array {
+        $lists = ['female' => [], 'male' => [], '' => []];
+        $preset = presets::find_match($this->record);
+        $catalogue = presets::get_voices();
+        if ($preset !== '' && isset($catalogue[$preset])) {
+            foreach (['female' => 'female', 'male' => 'male', '' => 'other'] as $gender => $key) {
+                $lists[$gender] = self::parse_voices($catalogue[$preset][$key]);
+            }
+        }
+        $tokens = $this->get_token_defaults();
+        foreach ([['female', 'VOICES_FEMALE'], ['male', 'VOICES_MALE'], ['', 'VOICES'], ['', 'VOICE']] as [$gender, $key]) {
+            foreach (self::parse_voices($tokens[$key] ?? '') as $voice => $name) {
+                if (!isset($lists['female'][$voice]) && !isset($lists['male'][$voice]) && !isset($lists[''][$voice])) {
+                    $lists[$gender][$voice] = $name;
+                }
+            }
+        }
+        $voices = [];
+        foreach ($lists as $gender => $list) {
+            foreach ($list as $voice => $name) {
+                $voices[$voice] = ['name' => $name, 'gender' => $gender];
+            }
+        }
+        return $voices;
+    }
+
+    /**
+     * Get the address of a page where people can hear the provider's voices:
+     * its default value VOICES_URL, or else that of the preset it was made from.
+     *
+     * @return string the URL, or '' if there is none.
+     */
+    public function get_voices_url(): string {
+        $url = trim($this->get_token_defaults()['VOICES_URL'] ?? '');
+        if ($url === '') {
+            $preset = presets::find_match($this->record);
+            $url = (string) (presets::get_voices()[$preset]['url'] ?? '');
+        }
+        return preg_match('/^https?:\/\//i', $url) ? $url : '';
+    }
+
+    /**
+     * Read a list of voices, separated by commas. An item is a voice, or a
+     * voice, "=", and the name to show.
+     *
+     * @param string $list
+     * @return array voice => name.
+     */
+    protected static function parse_voices(string $list): array {
+        $voices = [];
+        foreach (explode(',', $list) as $item) {
+            $parts = array_map('trim', explode('=', $item, 2));
+            if ($parts[0] !== '') {
+                $voices[$parts[0]] = (isset($parts[1]) && $parts[1] !== '') ? $parts[1] : $parts[0];
+            }
+        }
+        return $voices;
+    }
+
+    /**
      * Get the host that data is sent to, e.g. "api.openai.com".
      *
      * @return string

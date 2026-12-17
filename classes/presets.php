@@ -295,6 +295,48 @@ class presets {
     }
 
     /**
+     * Get the voices of the speech presets, for menus where teachers choose
+     * a voice, and a page where people can hear them. These are kept apart
+     * from the presets, which fill in the provider form.
+     *
+     * Each list is separated by commas; an item is the voice, or the voice,
+     * "=", and a name to show, e.g. for ElevenLabs, whose voices are ids.
+     *
+     * @return array preset name => ['url' => string, 'female' => string, 'male' => string, 'other' => string].
+     */
+    public static function get_voices(): array {
+        return [
+            'openaitts' => [
+                'url' => 'https://www.openai.fm/',
+                'female' => 'coral,marin,nova,sage,shimmer',
+                'male' => 'ash,ballad,cedar,echo,fable,onyx,verse',
+                'other' => 'alloy',
+            ],
+            'geminitts' => [
+                'url' => 'https://aistudio.google.com/generate-speech',
+                'female' => 'Achernar=Achernar (soft),Aoede=Aoede (breezy),Autonoe=Autonoe (bright),' .
+                    'Callirrhoe=Callirrhoe (easy-going),Despina=Despina (smooth),Erinome=Erinome (clear),' .
+                    'Gacrux=Gacrux (mature),Kore=Kore (firm),Laomedeia=Laomedeia (upbeat),Leda=Leda (youthful),' .
+                    'Pulcherrima=Pulcherrima (forward),Sulafat=Sulafat (warm),Vindemiatrix=Vindemiatrix (gentle),' .
+                    'Zephyr=Zephyr (bright)',
+                'male' => 'Achird=Achird (friendly),Algenib=Algenib (gravelly),Algieba=Algieba (smooth),' .
+                    'Alnilam=Alnilam (firm),Charon=Charon (informative),Enceladus=Enceladus (breathy),' .
+                    'Fenrir=Fenrir (excitable),Iapetus=Iapetus (clear),Orus=Orus (firm),Puck=Puck (upbeat),' .
+                    'Rasalgethi=Rasalgethi (informative),Sadachbia=Sadachbia (lively),' .
+                    'Sadaltager=Sadaltager (knowledgeable),Schedar=Schedar (even),Umbriel=Umbriel (easy-going),' .
+                    'Zubenelgenubi=Zubenelgenubi (casual)',
+                'other' => '',
+            ],
+            'elevenlabs' => [
+                'url' => 'https://elevenlabs.io/voice-library',
+                'female' => '21m00Tcm4TlvDq8ikWAM=Rachel,EXAVITQu4vr4xnSDxMaL=Sarah',
+                'male' => 'pNInz6obpgDQGcFmaJgB=Adam,ErXwobaYiN019PkySvjV=Antoni',
+                'other' => '',
+            ],
+        ];
+    }
+
+    /**
      * Find the preset that a provider was made from, by its capability and URL.
      *
      * @param \stdClass $record the provider's fields.

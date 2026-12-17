@@ -169,6 +169,42 @@ final class provider_test extends \advanced_testcase {
     }
 
     /**
+     * A speech provider's voices come from its preset, then from its default
+     * values, and it has a page where people can hear them.
+     */
+    public function test_get_voices(): void {
+        $this->resetAfterTest();
+        $gemini = $this->get_generator()->create_provider(['preset' => 'geminitts']);
+        $voices = $gemini->get_voices();
+        $this->assertCount(30, $voices);
+        $this->assertSame(['name' => 'Kore (firm)', 'gender' => 'female'], $voices['Kore']);
+        $this->assertSame('male', $voices['Puck']['gender']);
+        $this->assertSame('https://aistudio.google.com/generate-speech', $gemini->get_voices_url());
+
+        // Voices in the default values that the preset does not have are added.
+        $openai = $this->get_generator()->create_provider([
+            'preset' => 'openaitts',
+            'tokendefaults' => json_encode(['VOICE' => 'myvoice', 'VOICES_MALE' => 'onyx, newman=New Man',
+                    'VOICES_URL' => 'https://example.com/voices']),
+        ]);
+        $voices = $openai->get_voices();
+        $this->assertSame('female', reset($voices)['gender']);
+        $this->assertSame('male', $voices['onyx']['gender']);
+        $this->assertSame(['name' => 'New Man', 'gender' => 'male'], $voices['newman']);
+        $this->assertSame(['name' => 'myvoice', 'gender' => ''], $voices['myvoice']);
+        $this->assertSame('https://example.com/voices', $openai->get_voices_url());
+
+        // A provider made from no preset has only its default values.
+        $custom = $this->get_generator()->create_provider([
+            'preset' => 'openaitts',
+            'url' => 'https://tts.example.com/speak',
+            'tokendefaults' => json_encode(['VOICE' => 'one', 'VOICES_URL' => 'javascript:alert(1)']),
+        ]);
+        $this->assertSame(['one' => ['name' => 'one', 'gender' => '']], $custom->get_voices());
+        $this->assertSame('', $custom->get_voices_url());
+    }
+
+    /**
      * Get the names of some providers.
      *
      * @param provider[] $providers
