@@ -49,6 +49,24 @@ final class audio_test extends \advanced_testcase {
     }
 
     /**
+     * Raw PCM samples that start like an MP3 frame, e.g. with 0xFFFF, are still given a WAV header.
+     */
+    public function test_pcm_that_looks_like_mp3(): void {
+        foreach (["\xFF\xFF", "\xFF\xFB", "\xFF\xE0"] as $start) {
+            $pcm = $start . str_repeat("\x01\x00", 99);
+            foreach (['audio/L16;codec=pcm;rate=24000', 'audio/pcm'] as $type) {
+                [$wav, $extension, $mimetype] = audio::identify($pcm, $type);
+                $this->assertSame('wav', $extension);
+                $this->assertSame('audio/wav', $mimetype);
+                $this->assertSame($pcm, audio::read_wav($wav)[1]);
+            }
+            // Without that type, or with the type of MP3, it is an MP3 file.
+            $this->assertSame('mp3', audio::identify($pcm)[1]);
+            $this->assertSame('mp3', audio::identify($pcm, 'audio/mpeg')[1]);
+        }
+    }
+
+    /**
      * The length of audio, and subtitles for pieces of audio.
      */
     public function test_duration_and_captions(): void {

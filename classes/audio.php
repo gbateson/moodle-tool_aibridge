@@ -38,8 +38,10 @@ class audio {
      */
     public static function identify(string $audio, string $mimetype = ''): array {
         $start = substr($audio, 0, 12);
+        // Raw PCM samples can start with the same bytes as an MP3 frame, e.g. quiet sound (0xFFFF is -1).
+        $ispcm = (bool) preg_match('#^audio/(L16|pcm)\b#i', $mimetype);
         if (
-            strncmp($start, 'ID3', 3) === 0 || (strlen($start) > 1 && ord($start[0]) === 0xFF
+            strncmp($start, 'ID3', 3) === 0 || (!$ispcm && strlen($start) > 1 && ord($start[0]) === 0xFF
                 && (ord($start[1]) & 0xE0) === 0xE0)
         ) {
             return [$audio, 'mp3', 'audio/mpeg'];
@@ -59,7 +61,7 @@ class audio {
         if (strncmp($start, "\x1A\x45\xDF\xA3", 4) === 0) {
             return [$audio, 'webm', 'audio/webm'];
         }
-        if (preg_match('#^audio/(L16|pcm)\b#i', $mimetype)) {
+        if ($ispcm) {
             $rate = preg_match('/rate=(\d+)/i', $mimetype, $matches) ? (int) $matches[1] : self::DEFAULT_PCM_RATE;
             return [self::pcm_to_wav($audio, $rate), 'wav', 'audio/wav'];
         }
