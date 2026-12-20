@@ -131,6 +131,43 @@ final class media_converter_test extends \advanced_testcase {
     }
 
     /**
+     * If a program cannot be run, the last error says why, and how to fix it.
+     */
+    public function test_get_last_error(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $convert = fn($mimetype, $options = []) => media_converter::convert_content('Not a real file.', 'bin', $mimetype, $options);
+
+        set_config('pathtoffmpeg', '/no/such/ffmpeg', 'tool_aibridge');
+        $this->assertNull($convert('video/webm'));
+        $error = media_converter::get_last_error();
+        $this->assertStringContainsString('ffmpeg was not found at /no/such/ffmpeg.', $error);
+        $this->assertStringContainsString('/admin/settings.php?section=tool_aibridge_settings', $error);
+
+        set_config('pathtoffmpeg', '', 'tool_aibridge');
+        $this->assertNull($convert('video/webm', ['audioonly' => true]));
+        $this->assertStringContainsString('The path to ffmpeg is not set.', media_converter::get_last_error());
+
+        // A file that is there, but is not a program.
+        $path = make_request_directory() . '/ffmpeg';
+        file_put_contents($path, '');
+        chmod($path, 0644);
+        set_config('pathtoffmpeg', $path, 'tool_aibridge');
+        $this->assertNull($convert('audio/wav', ['audioformat' => 'mp3']));
+        $this->assertStringContainsString("$path cannot be run", media_converter::get_last_error());
+
+        $CFG->pathtogs = '/no/such/gs'; // It may be set in config.php, so set_config() would not change it.
+        $this->assertNull($convert('application/pdf'));
+        $error = media_converter::get_last_error();
+        $this->assertStringContainsString('Ghostscript was not found at /no/such/gs.', $error);
+        $this->assertStringContainsString('section=systempaths', $error);
+
+        // The error is not kept for the next file.
+        $this->assertNull($convert('text/plain'));
+        $this->assertSame('', media_converter::get_last_error());
+    }
+
+    /**
      * The status lists the tools.
      */
     public function test_get_status_html(): void {

@@ -72,13 +72,14 @@ class media_converter {
     /** The longest a program may run, in seconds. */
     const TIMEOUT = 900;
 
-    /** @var string why the last program that was run failed, or ''. */
+    /** @var string why the last file could not be converted, or ''. */
     protected static $lasterror = '';
 
     /**
-     * Get why the last program that was run failed, e.g. for a task's output.
+     * Get why the last file could not be converted, e.g. for a task's output: the program
+     * that converts it failed, or cannot be run. In that case, this says how to fix it.
      *
-     * @return string '' if it did not fail.
+     * @return string '' if no program failed.
      */
     public static function get_last_error(): string {
         return self::$lasterror;
@@ -122,8 +123,17 @@ class media_converter {
      * @return string|null
      */
     public static function get_ffmpeg(): ?string {
+        return self::usable(self::get_ffmpeg_setting());
+    }
+
+    /**
+     * Get the path to ffmpeg in the settings, whether or not it can be run.
+     *
+     * @return string
+     */
+    protected static function get_ffmpeg_setting(): string {
         $path = get_config('tool_aibridge', 'pathtoffmpeg');
-        return self::usable(($path === false) ? self::DEFAULT_FFMPEG : (string) $path);
+        return ($path === false) ? self::DEFAULT_FFMPEG : (string) $path;
     }
 
     /**
@@ -148,6 +158,35 @@ class media_converter {
             return null;
         }
         return $path;
+    }
+
+    /**
+     * Say why a program cannot be run, and how to fix it, for a task's output.
+     *
+     * @param string $name e.g. "ffmpeg".
+     * @param string $path its path in the settings.
+     * @param string $setting the name of that setting.
+     * @param string $section the settings page.
+     * @return string
+     */
+    protected static function explain_unusable(string $name, string $path, string $setting, string $section): string {
+        if (!self::can_exec()) {
+            return "PHP is not allowed to run programs such as $name. Please ask the Moodle administrator " .
+                    'to remove "exec" from "disable_functions" in php.ini.';
+        }
+        $path = trim($path);
+        $url = new \moodle_url('/admin/settings.php', ['section' => $section]);
+        $where = "the setting \"$setting\": " . $url->out(false);
+        if ($path === '') {
+            return "The path to $name is not set. Please ask the Moodle administrator to install $name, " .
+                    "if necessary, and add its path in $where";
+        }
+        if (!is_file($path)) {
+            return "$name was not found at $path. Please ask the Moodle administrator to install $name, " .
+                    "or correct its path in $where";
+        }
+        return "$path cannot be run by the web server's user. Please ask the Moodle administrator to make it executable, " .
+                "or correct the path to $name in $where";
     }
 
     /**
@@ -192,6 +231,7 @@ class media_converter {
      *      temporary folder, or null if nothing was done or it did not work.
      */
     public static function convert_path(string $input, string $mimetype, string $basename, array $options = []): ?array {
+        self::$lasterror = '';
         $options += self::get_options() + [
             'audioonly' => false,
             'videoformat' => 'mp4',
@@ -324,6 +364,12 @@ class media_converter {
     protected static function run_ffmpeg(array $arguments): bool {
         $ffmpeg = self::get_ffmpeg();
         if ($ffmpeg === null) {
+            self::$lasterror = self::explain_unusable(
+                'ffmpeg',
+                self::get_ffmpeg_setting(),
+                'Path to ffmpeg',
+                'tool_aibridge_settings'
+            );
             return false;
         }
         return self::run(array_merge([$ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y'], $arguments));
@@ -337,8 +383,15 @@ class media_converter {
      * @return bool whether it worked.
      */
     protected static function run_ghostscript(string $input, string $output): bool {
+        global $CFG;
         $gs = self::get_ghostscript();
         if ($gs === null) {
+            self::$lasterror = self::explain_unusable(
+                'Ghostscript',
+                (string) ($CFG->pathtogs ?? ''),
+                'Path to ghostscript',
+                'systempaths'
+            );
             return false;
         }
         return self::run([$gs, '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.5', '-dPDFSETTINGS=/ebook',
