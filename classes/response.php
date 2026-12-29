@@ -170,6 +170,17 @@ class response {
     }
 
     /**
+     * Set the error message of a failed request.
+     *
+     * @param string $error
+     * @return response
+     */
+    public function set_error(string $error): response {
+        $this->error = $error;
+        return $this;
+    }
+
+    /**
      * Set the generated text.
      *
      * @param string $content

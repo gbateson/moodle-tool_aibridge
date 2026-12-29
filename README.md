@@ -322,11 +322,26 @@ else the preset's page.
 OpenAI is shutting down its speech models (`tts-1`, `tts-1-hd` and
 `gpt-4o-mini-tts`) on 6 January 2027, so the "OpenAI speech" preset uses
 `gpt-audio-1.5` through Chat Completions, with a request template that tells
-it to read the text word for word, rather than answer it. The providers page
-warns about providers that use a model that is being shut down, with a
-button that changes each one to the preset that replaces it, keeping its
-name, API key, sharing and default values (`$provider->get_retirement()`,
-`$provider->change_to_preset()`).
+it to read the text word for word, rather than answer it.
+
+### Models that are shut down
+
+The bridge warns about AI models that have been, or will be, shut down, both
+in its own providers and in Moodle's own AI providers (Moodle 4.5 and later):
+
+- the "AI providers" page shows each one, with a button that changes it to the
+  model that replaces it, keeping the provider's name, API key and sharing;
+- if a request fails because its model was shut down, the error says so;
+- a daily task tells the administrators, or the owner of a provider that is
+  not for the whole site: when it is first known, two weeks before the model
+  stops, and when it has stopped. With the setting "Replace models that have
+  been shut down" (off by default), the task also changes models that have stopped.
+
+What it knows comes from a list, `presets::get_retiring_models()`, and from
+OpenAI, which the task asks for the shutdown date of each model that the site
+uses. This is free, and sends only the name of the model and the API key.
+A few models, e.g. Gemini's speech models and Imagen, are replaced by models that
+need different requests, so the bridge only warns about them.
 
 Files are sent in the request, as base64, or, for large files such as long
 recordings and videos, uploaded first ("Files: Uploaded first"), so that

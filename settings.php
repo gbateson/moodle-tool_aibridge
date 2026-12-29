@@ -44,6 +44,13 @@ if (
             1
         ));
 
+        $settings->add(new admin_setting_configcheckbox(
+            "$plugin/autochangemodels",
+            new lang_string('autochangemodels', $plugin),
+            new lang_string('autochangemodels_desc', $plugin),
+            0
+        ));
+
         $settings->add(new admin_setting_heading(
             "$plugin/routesheading",
             new lang_string('routes', $plugin),

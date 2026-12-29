@@ -261,21 +261,29 @@ class provider {
     }
 
     /**
-     * Is the provider's model being shut down? If so, when, and to which
-     * preset can the provider change (see change_to_preset())?
+     * Is the provider's model being shut down? If so, when, and what can
+     * replace it (see change_to_preset() and change_model())?
      *
-     * @return array|null ['time' => int (when it stops), 'preset' => string], or null if the model is not retiring.
+     * @return array|null see models::get_retirement(), or null if the model is not retiring.
      */
     public function get_retirement(): ?array {
-        $model = strtolower(trim((string) $this->record->model));
-        $retiring = presets::get_retiring_models();
-        if (!isset($retiring[$model])) {
-            return null;
-        }
-        return [
-            'time' => (new \DateTimeImmutable($retiring[$model]['date'], new \DateTimeZone('UTC')))->getTimestamp(),
-            'preset' => $retiring[$model]['preset'],
-        ];
+        return models::get_retirement(
+            (string) $this->record->model,
+            (string) $this->record->url,
+            $this->get_capability(),
+            model_use::from_provider($this)->get_key()
+        );
+    }
+
+    /**
+     * Change only the provider's model, e.g. when it is being shut down and
+     * the new one takes the same requests.
+     *
+     * @param string $model
+     * @return provider the changed provider.
+     */
+    public function change_model(string $model): provider {
+        return self::save((object) ['id' => $this->get_id(), 'model' => $model]);
     }
 
     /**
@@ -293,7 +301,14 @@ class provider {
             throw new \coding_exception('A provider can only change to a preset with the same capability.');
         }
         $defaults = json_decode((string) ($fields['tokendefaults'] ?? ''), true);
-        $tokens = array_merge(is_array($defaults) ? $defaults : [], $this->get_token_defaults());
+        $own = $this->get_token_defaults();
+        if ($this->get_capability() === self::CAPABILITY_IMAGE) {
+            // The sizes and qualities belong to the old model, and the new one may not have them.
+            $own = array_filter($own, function ($name) {
+                return !preg_match('/^(SIZE|RATIO|QUALITY)_/', $name);
+            }, ARRAY_FILTER_USE_KEY);
+        }
+        $tokens = array_merge(is_array($defaults) ? $defaults : [], $own);
         unset($fields['name'], $fields['capability']);
         $fields['tokendefaults'] = presets::json($tokens);
         $fields['id'] = $this->get_id();

@@ -205,6 +205,7 @@ class manager {
                 $provider->get_name()
             );
             $response->set_model((string) $provider->get_record()->model);
+            models::explain_failure($response, [model_use::from_provider($provider)]);
         }
         logger::log($action, $response, $timecreated);
         return $response;
@@ -229,6 +230,12 @@ class manager {
                 0,
                 get_string('coreai', 'tool_aibridge')
             );
+        }
+        if (!$response->get_success()) {
+            $name = $action->get_name();
+            models::explain_failure($response, array_filter(core_bridge::get_model_uses(), function ($use) use ($name) {
+                return ($use->get_action() === $name);
+            }));
         }
         logger::log($action, $response, $timecreated);
         return $response;

@@ -233,6 +233,16 @@ final class provider_test extends \advanced_testcase {
         $this->assertCount(13, $provider->get_voices());
         $this->assertSame('https://www.openai.fm/', $provider->get_voices_url());
 
+        // An image provider gets the new model's sizes and qualities, and keeps the rest.
+        $dalle = $this->get_generator()->create_provider([
+            'preset' => 'dalle3',
+            'tokendefaults' => json_encode(['SIZE_LANDSCAPE' => '1792x1024', 'BACKGROUND' => 'opaque']),
+        ]);
+        $tokens = $dalle->change_to_preset('openaiimage')->get_token_defaults();
+        $this->assertSame('1536x1024', $tokens['SIZE_LANDSCAPE']);
+        $this->assertSame('medium', $tokens['QUALITY_STANDARD']);
+        $this->assertSame('opaque', $tokens['BACKGROUND']);
+
         // Only to a preset that does the same thing.
         $this->expectException(\coding_exception::class);
         $provider->change_to_preset('openai');

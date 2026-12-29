@@ -25,6 +25,8 @@
 require_once(__DIR__ . '/../../../config.php');
 require_once(__DIR__ . '/locallib.php');
 
+use tool_aibridge\model_use;
+use tool_aibridge\models;
 use tool_aibridge\provider;
 
 $contextid = optional_param('contextid', SYSCONTEXTID, PARAM_INT);
@@ -53,6 +55,27 @@ if ($id) {
     }
 }
 
+if ($action === 'changemodel') {
+    // Change a model that is being shut down to the one that replaces it.
+    require_sesskey();
+    $use = models::get_uses()[required_param('use', PARAM_ALPHANUMEXT)] ?? null;
+    if ($use && !$use->can_edit($USER->id)) {
+        throw new required_capability_exception($context, 'tool/aibridge:manageproviders', 'nopermissions', '');
+    }
+    if ($use && ($newmodel = $use->change()) !== '') {
+        redirect($baseurl, get_string('modelchanged', 'tool_aibridge', (object) [
+            'name' => s($use->get_name()),
+            'model' => s($newmodel),
+        ]));
+    }
+    redirect($baseurl);
+}
+if ($action === 'checkmodels') {
+    require_sesskey();
+    require_capability('moodle/site:config', context_system::instance());
+    redirect($baseurl, get_string('modelschecked', 'tool_aibridge', models::check()));
+}
+
 $testresponse = null;
 if ($provider && $action) {
     require_sesskey();
@@ -74,17 +97,6 @@ if ($provider && $action) {
             die;
         case 'test':
             $testresponse = \tool_aibridge\manager::test($provider, $context, $USER->id);
-            break;
-        case 'changemodel':
-            // A provider whose model is being shut down changes to the preset that replaces it.
-            if ($retirement = $provider->get_retirement()) {
-                $provider = $provider->change_to_preset($retirement['preset']);
-                redirect($baseurl, get_string('modelchanged', 'tool_aibridge', (object) [
-                    'name' => $provider->get_name(),
-                    'model' => $provider->get_record()->model,
-                ]));
-            }
-            redirect($baseurl);
             break;
     }
 }
@@ -121,28 +133,32 @@ if ($testresponse) {
 echo html_writer::tag('p', get_string('providersintro', 'tool_aibridge'));
 
 $providers = provider::get_manageable($context, $USER->id);
+$manageable = [];
+foreach ($providers as $provider) {
+    $manageable[model_use::from_provider($provider)->get_key()] = true;
+}
 
-// Warn about providers whose models are being shut down, with a button to change each one.
-foreach ($providers as $retiring) {
-    $retirement = $retiring->get_retirement();
-    if (!$retirement || !$retiring->can_edit($USER->id)) {
+// Warn about models that are being shut down, with a button to change each one. Moodle's
+// own AI providers are included, for those who can change them, on the page for the whole site.
+foreach (models::get_uses() as $key => $use) {
+    $retirement = $use->get_retirement();
+    if (!$retirement || !$use->can_edit($USER->id)) {
         continue;
     }
-    $newmodel = \tool_aibridge\presets::get_presets()[$retirement['preset']]['model'];
-    $a = (object) [
-        'name' => s($retiring->get_name()),
-        'model' => s($retiring->get_record()->model),
-        'date' => userdate($retirement['time'], get_string('strftimedate', 'langconfig'), 'UTC'),
-        'newmodel' => s($newmodel),
-    ];
-    $message = get_string(($retirement['time'] > time()) ? 'modelretiring' : 'modelretired', 'tool_aibridge', $a);
-    // A link, not a button: notifications are cleaned, which removes forms.
-    $button = html_writer::div(html_writer::link(
-        new moodle_url($baseurl, ['action' => 'changemodel', 'id' => $retiring->get_id(), 'sesskey' => sesskey()]),
-        get_string('changemodel', 'tool_aibridge', $newmodel),
-        ['class' => 'btn btn-light text-dark border-dark font-weight-normal']
-    ), 'mt-2');
-    echo $OUTPUT->notification($message . $button, 'warning', false);
+    if ($use->is_core() ? ($context->contextlevel != CONTEXT_SYSTEM) : !isset($manageable[$key])) {
+        continue;
+    }
+    $message = s($use->get_warning());
+    if ($retirement['canchange']) {
+        // A link, not a button: notifications are cleaned, which removes forms.
+        $message .= html_writer::div(html_writer::link(
+            new moodle_url($baseurl, ['action' => 'changemodel', 'use' => $key, 'sesskey' => sesskey()]),
+            get_string('changemodel', 'tool_aibridge', s($retirement['model'])),
+            ['class' => 'btn btn-light text-dark border-dark font-weight-normal']
+        ), 'mt-2');
+    }
+    $type = !$retirement['ended'] ? 'warning' : ($retirement['rerouted'] ? 'info' : 'error');
+    echo $OUTPUT->notification($message, $type, false);
 }
 
 if (empty($providers)) {
@@ -226,5 +242,10 @@ if (empty($providers)) {
 
 $addurl = new moodle_url('/admin/tool/aibridge/edit.php', ['contextid' => $contextid]);
 echo $OUTPUT->single_button($addurl, get_string('addprovider', 'tool_aibridge'), 'get');
+
+if ($context->contextlevel == CONTEXT_SYSTEM && has_capability('moodle/site:config', $context)) {
+    $checkurl = new moodle_url($baseurl, ['action' => 'checkmodels']);
+    echo $OUTPUT->single_button($checkurl, get_string('checkmodels', 'tool_aibridge'), 'post');
+}
 
 echo $OUTPUT->footer();

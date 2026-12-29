@@ -53,7 +53,7 @@ class presets {
                 'capability' => provider::CAPABILITY_TEXT,
                 'url' => 'https://api.openai.com/v1/chat/completions',
                 'headers' => $openaiheaders,
-                'model' => 'gpt-4o',
+                'model' => 'gpt-6-luna',
                 'returnpath' => 'choices,0,message,content',
                 'requesttemplate' => self::json([
                     'model' => '{{MODEL}}',
@@ -79,7 +79,7 @@ class presets {
                 'capability' => provider::CAPABILITY_TEXT,
                 'url' => $geminiurl,
                 'headers' => $geminiheaders,
-                'model' => 'gemini-2.5-flash',
+                'model' => 'gemini-3.5-flash-lite',
                 'returnpath' => 'candidates,0,content,parts,0,text',
                 'requesttemplate' => self::json([
                     'contents' => [['parts' => [['text' => '{{PROMPT}}']]]],
@@ -117,7 +117,7 @@ class presets {
                 'capability' => provider::CAPABILITY_MULTIMODAL,
                 'url' => $geminiurl,
                 'headers' => $geminiheaders,
-                'model' => 'gemini-2.5-flash',
+                'model' => 'gemini-3.5-flash-lite',
                 'returnpath' => 'candidates,0,content,parts,0,text',
                 'requesttemplate' => self::json([
                     'contents' => [['parts' => ['{{FILE_PARTS}}', ['text' => '{{PROMPT}}']]]],
@@ -131,7 +131,7 @@ class presets {
                 'capability' => provider::CAPABILITY_MULTIMODAL,
                 'url' => $geminiurl,
                 'headers' => $geminiheaders,
-                'model' => 'gemini-2.5-flash',
+                'model' => 'gemini-3.5-flash-lite',
                 'returnpath' => 'candidates,0,content,parts,0,text',
                 'requesttemplate' => self::json([
                     'contents' => [['parts' => ['{{FILE_PARTS}}', ['text' => '{{PROMPT}}']]]],
@@ -147,7 +147,7 @@ class presets {
                 'capability' => provider::CAPABILITY_MULTIMODAL,
                 'url' => 'https://api.openai.com/v1/chat/completions',
                 'headers' => $openaiheaders,
-                'model' => 'gpt-4o',
+                'model' => 'gpt-6-luna',
                 'returnpath' => 'choices,0,message,content',
                 'requesttemplate' => self::json([
                     'model' => '{{MODEL}}',
@@ -179,7 +179,7 @@ class presets {
                 'capability' => provider::CAPABILITY_IMAGE,
                 'url' => 'https://api.openai.com/v1/images/generations',
                 'headers' => $openaiheaders,
-                'model' => 'gpt-image-1',
+                'model' => 'gpt-image-2.6-flare',
                 'returnpath' => 'data,0,b64_json',
                 'tokendefaults' => self::json([
                     'SIZE_SQUARE' => '1024x1024', 'SIZE_LANDSCAPE' => '1536x1024', 'SIZE_PORTRAIT' => '1024x1536',
@@ -374,21 +374,73 @@ class presets {
     }
 
     /**
-     * Get the models that are being shut down by their providers, and the
-     * preset that providers using them can change to.
+     * Get the models that have been, or will be, shut down by their providers,
+     * and what to use instead. The site also asks OpenAI about its models (see
+     * models::check()), so this list is mainly for what replaces them, and for
+     * other providers.
      *
-     * @return array model => ['date' => string (YYYY-MM-DD, the day it stops), 'preset' => string].
+     * Each model has these values:
+     * - date: the day it stops (YYYY-MM-DD);
+     * - host: where it is used, as the same model may live longer elsewhere, e.g. on Azure;
+     * - model: the model to use instead, if it takes the same requests, or
+     *   preset: the preset to change to, if the request must change too;
+     * - manual: true if the new model needs requests that no preset has yet, so people must change it themselves;
+     * - rerouted: true if the provider sends requests for the old model to the new one.
+     *
+     * @return array model => array.
      */
     public static function get_retiring_models(): array {
         // See https://developers.openai.com/api/docs/deprecations.
-        $openaispeech = ['date' => '2027-01-06', 'preset' => 'openaiaudio'];
-        return [
-            'tts-1' => $openaispeech,
-            'tts-1-hd' => $openaispeech,
-            'gpt-4o-mini-tts' => $openaispeech,
-            'gpt-4o-mini-tts-2025-03-20' => $openaispeech,
-            'gpt-4o-mini-tts-2025-12-15' => $openaispeech,
+        $openai = [
+            '2026-05-12' => ['dall-e-2', 'dall-e-3'],
+            '2026-10-23' => ['gpt-image-1', 'gpt-4o-2024-05-13'],
+            '2026-12-01' => ['gpt-image-1-mini', 'gpt-image-1.5', 'gpt-image-1.5-2025-12-16'],
+            '2026-12-11' => ['gpt-5-nano'],
+            '2027-01-06' => ['tts-1', 'tts-1-hd', 'gpt-4o-mini-tts', 'gpt-4o-mini-tts-2025-03-20', 'gpt-4o-mini-tts-2025-12-15'],
+            '2027-01-14' => ['gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-2024-11-20', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini'],
+            '2027-02-10' => ['gpt-image-2', 'gpt-image-2-2026-04-21'],
+            '2027-04-01' => ['gpt-5.4-nano'],
         ];
+        $models = [];
+        foreach ($openai as $date => $names) {
+            foreach ($names as $name) {
+                $models[$name] = ['date' => $date, 'host' => models::OPENAI_HOST];
+                if (strpos($name, 'tts') !== false) {
+                    $models[$name]['preset'] = 'openaiaudio';
+                } else if (strpos($name, 'dall-e') === 0) {
+                    $models[$name]['preset'] = 'openaiimage';
+                } else if (strpos($name, 'gpt-image') === 0) {
+                    $models[$name]['model'] = 'gpt-image-2.6-flare';
+                } else {
+                    $models[$name]['model'] = 'gpt-6-luna';
+                }
+            }
+        }
+        $replacements = [
+            '2026-12-11' => ['gpt-5' => 'gpt-6.2-sol', 'gpt-5-2025-08-07' => 'gpt-6.2-sol', 'gpt-5-mini' => 'gpt-6.1-terra'],
+            '2027-04-01' => ['gpt-5.1' => 'gpt-6.2-sol', 'gpt-5.1-2025-11-13' => 'gpt-6.2-sol'],
+        ];
+        foreach ($replacements as $date => $names) {
+            foreach ($names as $name => $model) {
+                $models[$name] = ['date' => $date, 'host' => models::OPENAI_HOST, 'model' => $model];
+            }
+        }
+
+        // See https://ai.google.dev/gemini-api/docs/deprecations.
+        $gemini = [
+            'gemini-2.0-flash' => ['date' => '2026-06-01', 'model' => 'gemini-3.6-flash'],
+            'gemini-2.5-flash' => ['date' => '2026-12-01', 'model' => 'gemini-3.5-flash-lite', 'rerouted' => true],
+            'gemini-2.5-pro' => ['date' => '2026-12-01', 'model' => 'gemini-3.8-flash', 'rerouted' => true],
+            // These are replaced by models that take different requests, or send back a different kind of file.
+            'gemini-2.5-flash-preview-tts' => ['date' => '2027-01-30', 'model' => 'gemini-3.8-flash-tts', 'manual' => true],
+        ];
+        foreach (['imagen-4.0-generate-001', 'imagen-4.0-ultra-generate-001', 'imagen-4.0-fast-generate-001'] as $name) {
+            $gemini[$name] = ['date' => '2026-08-17', 'model' => 'gemini-nano-banana-3', 'manual' => true];
+        }
+        foreach ($gemini as $name => $values) {
+            $models[$name] = $values + ['host' => 'generativelanguage.googleapis.com'];
+        }
+        return $models;
     }
 
     /**
@@ -429,13 +481,17 @@ class presets {
     }
 
     /**
-     * Get the preset menu for the provider form.
+     * Get the preset menu for the provider form, without presets whose models have been shut down.
      *
      * @return string[] preset name => label.
      */
     public static function get_menu(): array {
         $menu = ['' => get_string('choosedots')];
         foreach (self::get_presets() as $name => $preset) {
+            $retirement = models::get_retirement($preset['model'], $preset['url'], $preset['capability']);
+            if ($retirement && $retirement['ended'] && !$retirement['rerouted']) {
+                continue;
+            }
             $menu[$name] = $preset['name'] . ' (' . get_string('capability_' . $preset['capability'], 'tool_aibridge') . ')';
         }
         return $menu;

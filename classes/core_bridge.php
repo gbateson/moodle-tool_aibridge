@@ -107,4 +107,97 @@ class core_bridge {
         }
         return $names;
     }
+
+    /**
+     * Get the models that Moodle's own enabled AI providers use.
+     *
+     * @return model_use[]
+     */
+    public static function get_model_uses(): array {
+        $uses = [];
+        if (!self::is_installed()) {
+            return $uses;
+        }
+        $manager = self::get_manager();
+        if (method_exists($manager, 'get_provider_instances')) {
+            // Moodle 5.0 and later.
+            foreach ($manager->get_provider_instances(['enabled' => 1]) as $provider) {
+                foreach ($provider->actionconfig as $class => $action) {
+                    $settings = $action['settings'] ?? [];
+                    if (empty($action['enabled']) || empty($settings['model']) || !class_exists($class)) {
+                        continue;
+                    }
+                    $settings['apikey'] = $provider->config['apikey'] ?? '';
+                    $settings['orgid'] = $provider->config['orgid'] ?? '';
+                    $name = $class::get_basename();
+                    $uses[] = model_use::from_core($provider->provider, (int) $provider->id, $provider->name, $name, $settings);
+                }
+            }
+            return $uses;
+        }
+        // In Moodle 4.5, each plugin is one provider, with ordinary settings.
+        foreach (\core\plugininfo\aiprovider::get_enabled_plugins() as $name) {
+            $plugin = 'aiprovider_' . $name;
+            $config = (array) get_config($plugin);
+            foreach ($config as $setting => $value) {
+                if (!preg_match('/^action_(\w+)_model$/', $setting, $matches) || trim((string) $value) === '') {
+                    continue;
+                }
+                $action = $matches[1];
+                if (isset($config[$action]) && !$config[$action]) {
+                    continue; // This action is turned off.
+                }
+                $uses[] = model_use::from_core($plugin, 0, get_string('pluginname', $plugin), $action, [
+                    'model' => $value,
+                    'endpoint' => $config["action_{$action}_endpoint"] ?? '',
+                    'apikey' => $config['apikey'] ?? '',
+                    'orgid' => $config['orgid'] ?? '',
+                ]);
+            }
+        }
+        return $uses;
+    }
+
+    /**
+     * Change the model that one of Moodle's own AI providers uses for an action.
+     *
+     * @param string $plugin e.g. "aiprovider_openai".
+     * @param int $instanceid the provider's id, or 0 in Moodle 4.5.
+     * @param string $action e.g. "generate_image".
+     * @param string $oldmodel
+     * @param string $newmodel
+     */
+    public static function change_model(
+        string $plugin,
+        int $instanceid,
+        string $action,
+        string $oldmodel,
+        string $newmodel
+    ): void {
+        if (!$instanceid) {
+            set_config("action_{$action}_model", $newmodel, $plugin);
+            add_to_config_log("action_{$action}_model", $oldmodel, $newmodel, $plugin);
+            return;
+        }
+        $manager = self::get_manager();
+        foreach ($manager->get_provider_instances(['id' => $instanceid]) as $provider) {
+            $actionconfig = $provider->actionconfig;
+            foreach ($actionconfig as $class => $config) {
+                if (!class_exists($class) || $class::get_basename() !== $action) {
+                    continue;
+                }
+                // Other settings, e.g. the temperature, belong to the old model, and the new one may refuse them.
+                $keep = ['model', 'endpoint', 'systeminstruction', 'providerid', 'modelextraparams'];
+                $settings = array_intersect_key($config['settings'], array_flip($keep));
+                $settings['model'] = $newmodel;
+                if (isset($settings['endpoint'])) {
+                    // Gemini has the model in the address.
+                    $settings['endpoint'] = str_replace("/$oldmodel:", "/$newmodel:", $settings['endpoint']);
+                }
+                $actionconfig[$class]['settings'] = $settings;
+            }
+            $manager->update_provider_instance($provider, null, $actionconfig);
+            add_to_config_log("action_{$action}_model", $oldmodel, $newmodel, $plugin);
+        }
+    }
 }
