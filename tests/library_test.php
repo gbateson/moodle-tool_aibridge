@@ -77,8 +77,10 @@ final class library_test extends \advanced_testcase {
         $this->assertTrue($prompt->is_shipped());
         $this->assertFalse($prompt->can_edit($this->adminid));
         $this->assertSame(1, $prompt->get_version());
-        $count = $DB->count_records(template::VERSIONS_TABLE);
 
+        // The first sync replaces the TOEIC test templates, which may differ from the ones that mod_vocab ships now.
+        library::sync_all();
+        $count = $DB->count_records(template::VERSIONS_TABLE);
         library::sync_all();
         $this->assertSame($count, $DB->count_records(template::VERSIONS_TABLE));
         $this->assertSame(1, template::find('tool_aibridge:generate-questions')->get_version());

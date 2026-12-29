@@ -95,6 +95,33 @@ EOD
 }
 EOD
 ,
+        'examples' => <<<'EOD'
+The following examples only show the quality that is needed. Do not copy their sentences, answers or feedback, not even for the same vocabulary item: write your own, in the language and at the level that are asked for above.
+
+Here are two good questions. Students must understand the vocabulary item to answer them. Only one answer is correct, all the answers are about the same length, and every distractor is a mistake that a student might really make.
+
+::Meaning-of-borrow::Ken borrowed a book from Yumi. What does this mean? {
+    =Ken must give the book back later. #Correct! When you borrow something, you use it for a time and then give it back.
+    ~Ken paid Yumi money for the book. #Not quite. That means Ken bought the book. Think about what happens to the book later.
+    ~Ken gave one of his books to Yumi. #Not quite. The book went from Yumi to Ken. Look at the word "from".
+    ~Ken can keep the book as a present. #Not quite. That means Yumi gave him the book. Is it still her book?
+}
+
+::When-to-say-expensive::When would you say, "It is too expensive"? {
+    =You want a bag, but you do not have enough money. #Correct! Something that is expensive costs a lot of money.
+    ~You want a bag, but the shop does not have one. #Not quite. That means the bag is sold out. "Expensive" is about the price.
+    ~You want a bag, but this one is not easy to carry. #Not quite. That means the bag is too big or heavy. "Expensive" is about the price.
+    ~You want a bag, but you do not like its color. #Not quite. That is about how the bag looks. "Expensive" is about the price.
+}
+
+Here are three bad questions. Never write questions like these.
+- The correct answer is easy to see: "What is a bicycle?" with the answers "a vehicle with two wheels that you ride by pushing the pedals with your feet", "a fruit", "a color" and "a kind of weather". The correct answer is much longer than the others, and the distractors are silly.
+- The vocabulary item is not tested: "Why is it important to sleep?" with the answers "to rest your body", "to buy food", "to learn a song" and "to meet your friends". Students can answer from common sense.
+- Two or more correct answers: "What does 'quick' mean?" with the answers "fast", "rapid", "slow" and "heavy". Both "fast" and "rapid" are correct.
+
+Before you reply, check each distractor in turn. If it could also be correct, change the question or the distractor.
+EOD
+,
     ],
     'gift-truefalse' => [
         'type' => 'format',
