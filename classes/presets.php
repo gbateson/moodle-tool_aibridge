@@ -288,8 +288,37 @@ class presets {
                     'response_format' => '{{AUDIOFORMAT}}',
                 ]),
             ],
-            'geminitts' => [
+            // The old Gemini speech models are told how to speak in the text itself. The new
+            // ones speak all of the text, so the style is separate, and they need another URL.
+            'geminiaudio' => [
                 'name' => 'Gemini speech',
+                'capability' => provider::CAPABILITY_SPEECH,
+                'url' => 'https://generativelanguage.googleapis.com/v1beta/interactions',
+                'headers' => $geminiheaders,
+                'model' => 'gemini-3.8-flash-tts',
+                'returnpath' => 'steps,0,content,0,data',
+                'tokendefaults' => self::json([
+                    'VOICE' => 'Kore',
+                    'STYLE' => 'Speak clearly, at a natural pace.',
+                    'VOICES_FEMALE' => 'Kore,Aoede,Leda,Zephyr',
+                    'VOICES_MALE' => 'Puck,Charon,Fenrir,Orus',
+                ]),
+                'requesttemplate' => self::json([
+                    'model' => '{{MODEL}}',
+                    'input' => [[
+                        'type' => 'user_input',
+                        'content' => [[
+                            'type' => 'text',
+                            'text' => '{{TEXT}}',
+                            'annotations' => [['type' => 'speech_metadata', 'style' => '{{STYLE}}']],
+                        ]],
+                    ]],
+                    'response_format' => ['type' => 'audio'],
+                    'generation_config' => ['speech_config' => [['voice' => '{{VOICE}}']]],
+                ]),
+            ],
+            'geminitts' => [
+                'name' => 'Gemini speech (old models, until 30 January 2027)',
                 'capability' => provider::CAPABILITY_SPEECH,
                 'url' => $geminiurl,
                 'headers' => $geminiheaders,
@@ -346,24 +375,26 @@ class presets {
             'male' => 'ash,ballad,cedar,echo,fable,onyx,verse',
             'other' => 'alloy',
         ];
+        $gemini = [
+            'url' => 'https://aistudio.google.com/generate-speech',
+            'female' => 'Achernar=Achernar (soft),Aoede=Aoede (breezy),Autonoe=Autonoe (bright),' .
+                'Callirrhoe=Callirrhoe (easy-going),Despina=Despina (smooth),Erinome=Erinome (clear),' .
+                'Gacrux=Gacrux (mature),Kore=Kore (firm),Laomedeia=Laomedeia (upbeat),Leda=Leda (youthful),' .
+                'Pulcherrima=Pulcherrima (forward),Sulafat=Sulafat (warm),Vindemiatrix=Vindemiatrix (gentle),' .
+                'Zephyr=Zephyr (bright)',
+            'male' => 'Achird=Achird (friendly),Algenib=Algenib (gravelly),Algieba=Algieba (smooth),' .
+                'Alnilam=Alnilam (firm),Charon=Charon (informative),Enceladus=Enceladus (breathy),' .
+                'Fenrir=Fenrir (excitable),Iapetus=Iapetus (clear),Orus=Orus (firm),Puck=Puck (upbeat),' .
+                'Rasalgethi=Rasalgethi (informative),Sadachbia=Sadachbia (lively),' .
+                'Sadaltager=Sadaltager (knowledgeable),Schedar=Schedar (even),Umbriel=Umbriel (easy-going),' .
+                'Zubenelgenubi=Zubenelgenubi (casual)',
+            'other' => '',
+        ];
         return [
             'openaiaudio' => $openai,
             'openaitts' => $openai,
-            'geminitts' => [
-                'url' => 'https://aistudio.google.com/generate-speech',
-                'female' => 'Achernar=Achernar (soft),Aoede=Aoede (breezy),Autonoe=Autonoe (bright),' .
-                    'Callirrhoe=Callirrhoe (easy-going),Despina=Despina (smooth),Erinome=Erinome (clear),' .
-                    'Gacrux=Gacrux (mature),Kore=Kore (firm),Laomedeia=Laomedeia (upbeat),Leda=Leda (youthful),' .
-                    'Pulcherrima=Pulcherrima (forward),Sulafat=Sulafat (warm),Vindemiatrix=Vindemiatrix (gentle),' .
-                    'Zephyr=Zephyr (bright)',
-                'male' => 'Achird=Achird (friendly),Algenib=Algenib (gravelly),Algieba=Algieba (smooth),' .
-                    'Alnilam=Alnilam (firm),Charon=Charon (informative),Enceladus=Enceladus (breathy),' .
-                    'Fenrir=Fenrir (excitable),Iapetus=Iapetus (clear),Orus=Orus (firm),Puck=Puck (upbeat),' .
-                    'Rasalgethi=Rasalgethi (informative),Sadachbia=Sadachbia (lively),' .
-                    'Sadaltager=Sadaltager (knowledgeable),Schedar=Schedar (even),Umbriel=Umbriel (easy-going),' .
-                    'Zubenelgenubi=Zubenelgenubi (casual)',
-                'other' => '',
-            ],
+            'geminiaudio' => $gemini,
+            'geminitts' => $gemini,
             'elevenlabs' => [
                 'url' => 'https://elevenlabs.io/voice-library',
                 'female' => '21m00Tcm4TlvDq8ikWAM=Rachel,EXAVITQu4vr4xnSDxMaL=Sarah',
@@ -431,9 +462,12 @@ class presets {
             'gemini-2.0-flash' => ['date' => '2026-06-01', 'model' => 'gemini-3.6-flash'],
             'gemini-2.5-flash' => ['date' => '2026-12-01', 'model' => 'gemini-3.5-flash-lite', 'rerouted' => true],
             'gemini-2.5-pro' => ['date' => '2026-12-01', 'model' => 'gemini-3.8-flash', 'rerouted' => true],
-            // These are replaced by models that take different requests, or send back a different kind of file.
-            'gemini-2.5-flash-preview-tts' => ['date' => '2027-01-30', 'model' => 'gemini-3.8-flash-tts', 'manual' => true],
         ];
+        // The new speech models take different requests.
+        foreach (['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts', 'gemini-3.1-flash-tts-preview'] as $name) {
+            $gemini[$name] = ['date' => '2027-01-30', 'preset' => 'geminiaudio'];
+        }
+        // So does the new image model, and it has no preset yet.
         foreach (['imagen-4.0-generate-001', 'imagen-4.0-ultra-generate-001', 'imagen-4.0-fast-generate-001'] as $name) {
             $gemini[$name] = ['date' => '2026-08-17', 'model' => 'gemini-nano-banana-3', 'manual' => true];
         }

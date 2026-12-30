@@ -271,6 +271,49 @@ final class provider_test extends \advanced_testcase {
     }
 
     /**
+     * A Gemini speech provider can change to the new models, which are told
+     * how to speak separately from the text, and it keeps its voices.
+     */
+    public function test_gemini_audio_preset(): void {
+        $this->resetAfterTest();
+        $provider = $this->get_generator()->create_provider([
+            'preset' => 'geminitts',
+            'apikey' => 'gemini-key',
+            'tokendefaults' => json_encode(['VOICE' => 'Puck', 'STYLE' => 'Say this slowly']),
+        ]);
+        $voices = $provider->get_voices();
+        $this->assertCount(30, $voices);
+        $retirement = $provider->get_retirement();
+        $this->assertSame(gmmktime(0, 0, 0, 1, 30, 2027), $retirement['time']);
+        $this->assertSame('gemini-3.8-flash-tts', $retirement['model']);
+        $this->assertTrue($retirement['canchange']);
+
+        $this->assertSame('gemini-3.8-flash-tts', model_use::from_provider($provider)->change());
+        $provider = provider::get($provider->get_id());
+        $this->assertNull($provider->get_retirement());
+        $this->assertSame('gemini-key', $provider->get_apikey());
+        $this->assertSame($voices, $provider->get_voices());
+        $this->assertSame('https://aistudio.google.com/generate-speech', $provider->get_voices_url());
+
+        $record = $provider->get_record();
+        $body = json_decode(caller::substitute_escaped($record->requesttemplate, $provider->get_token_defaults() +
+                ['TEXT' => 'What is "your" name?', 'MODEL' => $record->model]), true);
+        $part = $body['input'][0]['content'][0];
+        $this->assertSame('What is "your" name?', $part['text']);
+        $this->assertSame([['type' => 'speech_metadata', 'style' => 'Say this slowly']], $part['annotations']);
+        $this->assertSame([['voice' => 'Puck']], $body['generation_config']['speech_config']);
+
+        $wav = audio::pcm_to_wav(str_repeat("\x01\x00", 100), 24000);
+        $reply = json_encode(['steps' => [['type' => 'model_output', 'content' => [
+            ['type' => 'audio', 'mime_type' => 'audio/wav', 'data' => base64_encode($wav)],
+        ]]]]);
+        $action = new action\generate_speech(SYSCONTEXTID, get_admin()->id, 'Hello.');
+        $response = $action->parse_reply($reply, [], $provider);
+        $this->assertSame($wav, $response->get_audio());
+        $this->assertSame('audio/wav', $response->get_mimetype());
+    }
+
+    /**
      * Get the names of some providers.
      *
      * @param provider[] $providers
