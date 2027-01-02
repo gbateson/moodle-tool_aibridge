@@ -119,6 +119,33 @@ if (
             PARAM_INT
         ));
 
+        $settings->add(new admin_setting_heading(
+            "$plugin/liveheading",
+            new lang_string('liveconversations', $plugin),
+            new lang_string('liveconversations_desc', $plugin)
+        ));
+        $settings->add(new admin_setting_configduration(
+            "$plugin/liveseconds",
+            new lang_string('liveseconds', $plugin),
+            new lang_string('liveseconds_desc', $plugin),
+            \tool_aibridge\live\conversation::DEFAULT_SECONDS,
+            MINSECS
+        ));
+        $settings->add(new admin_setting_configduration(
+            "$plugin/liveuserseconds",
+            new lang_string('liveuserseconds', $plugin),
+            new lang_string('liveuserseconds_desc', $plugin),
+            \tool_aibridge\live\conversation::DEFAULT_USER_SECONDS,
+            MINSECS
+        ));
+        $settings->add(new admin_setting_configduration(
+            "$plugin/livesiteseconds",
+            new lang_string('livesiteseconds', $plugin),
+            new lang_string('livesiteseconds_desc', $plugin),
+            0,
+            MINSECS
+        ));
+
         // Media files: how the images and audio that AI providers make are converted.
         $status = '';
         if (!during_initial_install() && !empty($CFG->version)) {

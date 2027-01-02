@@ -28,7 +28,7 @@ use core_privacy\local\request\writer;
  * Privacy provider for the AI bridge.
  *
  * The bridge keeps: a log of each request (with the prompt and reply only
- * if the site keeps them), when each user accepted the AI policy, and the
+ * if the site keeps them), how long each live conversation lasted, when each user accepted the AI policy, and the
  * providers that users added. API keys are never exported.
  *
  * @package    tool_aibridge
@@ -87,11 +87,20 @@ class provider implements
             'tunedmodel' => 'privacy:metadata:tunings:tunedmodel',
             'timecreated' => 'privacy:metadata:tunings:timecreated',
         ], 'privacy:metadata:tunings');
+        $collection->add_database_table('tool_aibridge_live', [
+            'userid' => 'privacy:metadata:live:userid',
+            'contextid' => 'privacy:metadata:live:contextid',
+            'component' => 'privacy:metadata:live:component',
+            'sessionid' => 'privacy:metadata:live:sessionid',
+            'seconds' => 'privacy:metadata:live:seconds',
+            'timecreated' => 'privacy:metadata:live:timecreated',
+        ], 'privacy:metadata:live');
         $collection->add_subsystem_link('core_files', [], 'privacy:metadata:core_files');
         $collection->add_external_location_link('aiprovider', [
             'prompt' => 'privacy:metadata:aiprovider:prompt',
             'files' => 'privacy:metadata:aiprovider:files',
             'trainingfile' => 'privacy:metadata:aiprovider:trainingfile',
+            'voice' => 'privacy:metadata:aiprovider:voice',
         ], 'privacy:metadata:aiprovider');
         return $collection;
     }
@@ -106,6 +115,7 @@ class provider implements
         $contextlist = new contextlist();
         $params = ['userid' => $userid];
         $contextlist->add_from_sql('SELECT contextid FROM {tool_aibridge_log} WHERE userid = :userid', $params);
+        $contextlist->add_from_sql('SELECT contextid FROM {tool_aibridge_live} WHERE userid = :userid', $params);
         $contextlist->add_from_sql('SELECT contextid FROM {tool_aibridge_providers} WHERE ownerid = :userid', $params);
         $contextlist->add_from_sql('SELECT contextid FROM {tool_aibridge_templates} WHERE ownerid = :userid', $params);
         $contextlist->add_from_sql('SELECT contextid FROM {tool_aibridge_tunings} WHERE ownerid = :userid', $params);
@@ -126,6 +136,7 @@ class provider implements
         $context = $userlist->get_context();
         $params = ['contextid' => $context->id];
         $userlist->add_from_sql('userid', 'SELECT userid FROM {tool_aibridge_log} WHERE contextid = :contextid', $params);
+        $userlist->add_from_sql('userid', 'SELECT userid FROM {tool_aibridge_live} WHERE contextid = :contextid', $params);
         $userlist->add_from_sql('ownerid', 'SELECT ownerid FROM {tool_aibridge_providers} WHERE contextid = :contextid', $params);
         $userlist->add_from_sql('ownerid', 'SELECT ownerid FROM {tool_aibridge_templates} WHERE contextid = :contextid', $params);
         $userlist->add_from_sql('ownerid', 'SELECT ownerid FROM {tool_aibridge_tunings} WHERE contextid = :contextid', $params);
@@ -169,6 +180,22 @@ class provider implements
                     $subcontext,
                     [get_string('log', 'tool_aibridge')]
                 ), (object) ['requests' => $requests]);
+            }
+
+            $conversations = [];
+            $params = ['userid' => $userid, 'contextid' => $context->id];
+            foreach ($DB->get_records('tool_aibridge_live', $params, 'timecreated, id') as $conversation) {
+                $conversations[] = (object) [
+                    'component' => $conversation->component,
+                    'seconds' => $conversation->seconds,
+                    'timecreated' => transform::datetime($conversation->timecreated),
+                ];
+            }
+            if ($conversations) {
+                writer::with_context($context)->export_data(array_merge(
+                    $subcontext,
+                    [get_string('liveconversations', 'tool_aibridge')]
+                ), (object) ['conversations' => $conversations]);
             }
 
             $providers = [];
@@ -311,6 +338,7 @@ class provider implements
     public static function delete_data_for_all_users_in_context(\context $context) {
         global $DB;
         $DB->delete_records('tool_aibridge_log', ['contextid' => $context->id]);
+        $DB->delete_records('tool_aibridge_live', ['contextid' => $context->id]);
         $DB->delete_records('tool_aibridge_providers', ['contextid' => $context->id]);
         self::delete_tunings('contextid = :contextid', ['contextid' => $context->id]);
         self::delete_templates($context, null);
@@ -329,6 +357,7 @@ class provider implements
         $userid = $contextlist->get_user()->id;
         foreach ($contextlist->get_contexts() as $context) {
             $DB->delete_records('tool_aibridge_log', ['userid' => $userid, 'contextid' => $context->id]);
+            $DB->delete_records('tool_aibridge_live', ['userid' => $userid, 'contextid' => $context->id]);
             $DB->delete_records('tool_aibridge_providers', ['ownerid' => $userid, 'contextid' => $context->id]);
             $params = ['ownerid' => $userid, 'contextid' => $context->id];
             self::delete_tunings('ownerid = :ownerid AND contextid = :contextid', $params);
@@ -354,6 +383,7 @@ class provider implements
         [$usersql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
         $params['contextid'] = $context->id;
         $DB->delete_records_select('tool_aibridge_log', "contextid = :contextid AND userid $usersql", $params);
+        $DB->delete_records_select('tool_aibridge_live', "contextid = :contextid AND userid $usersql", $params);
         $DB->delete_records_select('tool_aibridge_providers', "contextid = :contextid AND ownerid $usersql", $params);
         self::delete_tunings("contextid = :contextid AND ownerid $usersql", $params);
         self::delete_templates($context, $userids);

@@ -166,6 +166,9 @@ class manager {
      * @return response
      */
     public static function test(provider $provider, \context $context, int $userid): response {
+        if ($provider->get_capability() === provider::CAPABILITY_LIVE) {
+            return self::test_live($provider);
+        }
         if ($provider->get_capability() === provider::CAPABILITY_IMAGE) {
             $action = new action\generate_image($context->id, $userid, get_string('testimage', 'tool_aibridge'));
         } else if ($provider->get_capability() === provider::CAPABILITY_SPEECH) {
@@ -180,6 +183,29 @@ class manager {
             return response::from_exception($e, $e->getMessage());
         }
         return self::process_external($action, $provider);
+    }
+
+    /**
+     * Test a provider of live conversations. A conversation needs a browser with a microphone, and costs
+     * money, so this only checks the model and the API key.
+     *
+     * @param provider $provider
+     * @return response
+     */
+    protected static function test_live(provider $provider): response {
+        $route = response::ROUTE_EXTERNAL;
+        $service = live\service::create($provider);
+        if (!$service) {
+            $error = get_string('errorliveservice', 'tool_aibridge', $provider->get_host());
+            return response::failure('liveservice', $error, $route, $provider->get_id(), $provider->get_name());
+        }
+        try {
+            $service->test($provider);
+        } catch (\moodle_exception $e) {
+            return response::from_exception($e, $e->getMessage(), $route, $provider->get_id(), $provider->get_name());
+        }
+        return response::success($route, $provider->get_id(), $provider->get_name(), (string) $provider->get_record()->model)
+                ->set_content(get_string('testlive', 'tool_aibridge'));
     }
 
     /**

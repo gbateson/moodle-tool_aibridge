@@ -43,7 +43,7 @@ class response {
     protected $httpcode = 0;
 
     /** Error codes for failures that may not happen if the request is sent again later. */
-    const TEMPORARY_ERRORS = ['replynotjson', 'replynotext', 'siteratelimit', 'userratelimit', 'providerratelimit'];
+    const TEMPORARY_ERRORS = ['replynotjson', 'replynotext', 'siteratelimit', 'userratelimit', 'providerratelimit', 'livebusy'];
 
     /** @var string the generated text. */
     protected $content = '';
@@ -80,6 +80,12 @@ class response {
 
     /** @var int|null the number of tokens in the reply. */
     protected $completiontokens = null;
+
+    /** @var int the id of the live conversation that was opened, or 0. */
+    protected $conversationid = 0;
+
+    /** @var int how long the live conversation can last, in seconds. */
+    protected $seconds = 0;
 
     /** @var int the id of the log record. */
     protected $logid = 0;
@@ -513,5 +519,36 @@ class response {
             $filerecord['filepath'] = '/';
         }
         return get_file_storage()->create_file_from_string($filerecord, $content);
+    }
+
+    /**
+     * Set the live conversation that was opened.
+     *
+     * @param int $conversationid
+     * @param int $seconds how long it can last.
+     * @return response
+     */
+    public function set_conversation(int $conversationid, int $seconds): response {
+        $this->conversationid = $conversationid;
+        $this->seconds = $seconds;
+        return $this;
+    }
+
+    /**
+     * Get the id of the live conversation that was opened: see \tool_aibridge\live\conversation::get().
+     *
+     * @return int or 0 if there is none.
+     */
+    public function get_conversationid(): int {
+        return $this->conversationid;
+    }
+
+    /**
+     * Get how long the live conversation can last.
+     *
+     * @return int seconds.
+     */
+    public function get_seconds(): int {
+        return $this->seconds;
     }
 }

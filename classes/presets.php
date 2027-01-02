@@ -355,6 +355,36 @@ class presets {
                     'model_id' => '{{MODEL}}',
                 ]),
             ],
+
+            // Live conversations. Each service needs a class: see live\service.
+            // The browser can end the conversation, but cannot change the instructions.
+            'openailive' => [
+                'name' => 'GPT-Live',
+                'capability' => provider::CAPABILITY_LIVE,
+                'url' => 'https://api.openai.com/v1/live/sessions',
+                'headers' => $openaiheaders,
+                'model' => 'gpt-live-1.2',
+                'returnpath' => 'transport,sdp',
+                'tokendefaults' => self::json([
+                    'VOICE' => 'gleam',
+                    'EAGERNESS' => 'low',
+                ]),
+                'requesttemplate' => self::json([
+                    'session' => [
+                        'model' => '{{MODEL}}',
+                        'instructions' => '{{INSTRUCTIONS}}',
+                        'input' => [[
+                            'type' => 'message',
+                            'role' => 'developer',
+                            'content' => [['type' => 'input_text', 'text' => '{{GREETING}}']],
+                        ]],
+                        'audio' => ['output' => ['voice' => '{{VOICE}}']],
+                        'speech_eagerness' => '{{EAGERNESS}}',
+                        'client' => ['data_channel' => ['allowed_client_events' => ['session.close']]],
+                    ],
+                    'transport' => ['type' => 'webrtc', 'sdp' => '{{OFFER}}'],
+                ]),
+            ],
         ];
     }
 
@@ -399,6 +429,14 @@ class presets {
                 'url' => 'https://elevenlabs.io/voice-library',
                 'female' => '21m00Tcm4TlvDq8ikWAM=Rachel,EXAVITQu4vr4xnSDxMaL=Sarah',
                 'male' => 'pNInz6obpgDQGcFmaJgB=Adam,ErXwobaYiN019PkySvjV=Antoni',
+                'other' => '',
+            ],
+            'openailive' => [
+                'url' => 'https://developers.openai.com/api/docs/guides/live-conversations#voice-options',
+                'female' => 'gleam=Gleam (North America),halo=Halo (Britain),pearl=Pearl (Australia),' .
+                    'willow=Willow (Ireland),aabha=Aabha (India)',
+                'male' => 'meridian=Meridian (North America),vesper=Vesper (Britain),ripple=Ripple (Australia),' .
+                    'stone=Stone (Ireland),beacon=Beacon (Philippines)',
                 'other' => '',
             ],
         ];

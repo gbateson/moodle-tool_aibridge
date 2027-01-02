@@ -50,7 +50,7 @@ $columns = [
     'action' => get_string('action'),
     'providername' => get_string('provider', 'tool_aibridge'),
     'model' => get_string('model', 'tool_aibridge'),
-    'tokens' => get_string('tokens', 'tool_aibridge'),
+    'tokens' => get_string('tokensortime', 'tool_aibridge'),
     'success' => get_string('result', 'tool_aibridge'),
 ];
 $table = new flexible_table('tool_aibridge_log');
@@ -90,11 +90,23 @@ $records = $DB->get_records_sql(
     $table->get_page_size()
 );
 
+// Providers charge for live conversations by time, not by tokens.
+$seconds = $DB->get_records_list(
+    \tool_aibridge\live\conversation::TABLE,
+    'logid',
+    array_keys($records),
+    '',
+    'logid, seconds, timeended'
+);
+
 foreach ($records as $record) {
     $recordcontext = context::instance_by_id($record->contextid, IGNORE_MISSING);
     $tokens = '';
     if ($record->prompttokens !== null || $record->completiontokens !== null) {
         $tokens = (int) $record->prompttokens . ' / ' . (int) $record->completiontokens;
+    }
+    if (!empty($seconds[$record->id]->timeended)) {
+        $tokens = get_string('numseconds', '', $seconds[$record->id]->seconds);
     }
     if ($record->success) {
         $result = get_string('success');

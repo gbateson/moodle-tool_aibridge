@@ -41,6 +41,9 @@ class provider {
     /** The provider generates images from text. */
     const CAPABILITY_IMAGE = 'image';
 
+    /** Users talk with the provider: see the "live" classes. */
+    const CAPABILITY_LIVE = 'live';
+
     /** Files are not sent. */
     const UPLOAD_NONE = 'none';
 
@@ -84,7 +87,13 @@ class provider {
      */
     public static function get_capability_options(): array {
         $options = [];
-        $capabilities = [self::CAPABILITY_TEXT, self::CAPABILITY_MULTIMODAL, self::CAPABILITY_SPEECH, self::CAPABILITY_IMAGE];
+        $capabilities = [
+            self::CAPABILITY_TEXT,
+            self::CAPABILITY_MULTIMODAL,
+            self::CAPABILITY_SPEECH,
+            self::CAPABILITY_IMAGE,
+            self::CAPABILITY_LIVE,
+        ];
         foreach ($capabilities as $capability) {
             $options[$capability] = get_string('capability_' . $capability, 'tool_aibridge');
         }
@@ -119,7 +128,7 @@ class provider {
     }
 
     /**
-     * Get the provider's capability: text, multimodal or speech.
+     * Get the provider's capability, e.g. text or speech.
      *
      * @return string
      */

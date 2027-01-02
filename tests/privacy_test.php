@@ -46,6 +46,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
      * Add a provider, accept the policy, and send a request as each user.
      */
     protected function setUp(): void {
+        global $DB;
         parent::setUp();
         $this->resetAfterTest();
         set_config('coreroute', core_bridge::ROUTE_NEVER, 'tool_aibridge');
@@ -70,6 +71,10 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
             \curl::mock_response('{"choices": [{"message": {"content": "Hi"}}]}');
             $action = new action\generate_text($this->context->id, $user->id, 'Prompt from ' . $user->id);
             $this->assertTrue(manager::process($action)->get_success());
+            $DB->insert_record('tool_aibridge_live', (object) [
+                'userid' => $user->id, 'contextid' => $this->context->id, 'component' => 'mod_test', 'status' => 'ended',
+                'seconds' => 95, 'timecreated' => time(),
+            ]);
         }
     }
 
@@ -106,6 +111,10 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $this->assertStringNotContainsString('sk-teacher-secret', json_encode($providers));
         $this->assertFalse(property_exists($providers->providers[0], 'apikey'));
 
+        $live = $writer->get_data([$plugin, get_string('liveconversations', 'tool_aibridge')]);
+        $this->assertCount(1, $live->conversations);
+        $this->assertEquals(95, $live->conversations[0]->seconds);
+
         $templates = $writer->get_data([$plugin, get_string('library', 'tool_aibridge')]);
         $this->assertSame('Shared rules', $templates->templates[0]->name);
         $templates = writer::with_context(\context_user::instance($this->teacher->id))
@@ -137,6 +146,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $this->assertEquals(0, $DB->get_field('tool_aibridge_tpl_versions', 'userid', ['templateid' => $shared->id]));
         $this->assertFalse($DB->record_exists('tool_aibridge_templates', ['shortname' => 'my-rules']));
         $this->assertTrue($DB->record_exists(logger::TABLE, ['userid' => $this->student->id]));
+        $this->assertEquals([$this->student->id], array_keys($DB->get_records_menu('tool_aibridge_live', null, '', 'userid, id')));
         $this->assertTrue($DB->record_exists(policy::TABLE, ['userid' => $this->student->id]));
     }
 
@@ -149,6 +159,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         privacy_provider::delete_data_for_users($userlist);
         $this->assertFalse($DB->record_exists(logger::TABLE, ['userid' => $this->student->id]));
         $this->assertTrue($DB->record_exists(logger::TABLE, ['userid' => $this->teacher->id]));
+        $this->assertEquals([$this->teacher->id], array_keys($DB->get_records_menu('tool_aibridge_live', null, '', 'userid, id')));
     }
 
     /**
@@ -158,6 +169,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         global $DB;
         privacy_provider::delete_data_for_all_users_in_context($this->context);
         $this->assertSame(0, $DB->count_records(logger::TABLE));
+        $this->assertSame(0, $DB->count_records('tool_aibridge_live'));
         $this->assertSame(0, $DB->count_records(provider::TABLE));
     }
 }

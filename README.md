@@ -16,14 +16,14 @@ video. They also need to run on sites without the AI subsystem.
 
 The bridge gives plugins:
 
-* **One API** for text, speech, images and conversations, and for more kinds
-  of request later.
+* **One API** for text, speech, images, recorded conversations, and live
+  conversations with an AI, and for more kinds of request later.
 * **Moodle's AI first**, when it is set up, so that sites can use the
   providers and settings they already have.
 * **Any provider with a JSON API**, set up with a URL, headers and a request
   template. Presets fill these in for ChatGPT, Claude, Gemini (also for
   large files), DeepSeek, Ollama, OpenAI speech, Gemini speech, ElevenLabs,
-  OpenAI images, DALL-E 3 and Imagen.
+  OpenAI images, DALL-E 3, Imagen and GPT-Live.
 * **Teachers' own providers.** Teachers can add providers with their own
   API keys, and share them in their courses or categories, for as long as
   they choose.
@@ -42,6 +42,8 @@ The bridge gives plugins:
   log for their courses.
 * **Rate limits** for the whole site, for each user, and for each user of a
   shared provider, so that one user cannot use up a teacher's API key.
+* **Time limits** for live conversations, which providers charge for by the
+  minute: for each conversation, for each user's day, and for the whole site's.
 * **Switches.** The site can turn the bridge off, use only Moodle's own AI,
   or stop teachers from sharing providers.
 * **Privacy API.** The log, policy acceptances and users' providers can be
@@ -159,6 +161,55 @@ to convert files of their own, e.g. to make students' large uploads smaller:
 // [path, filename, mimetype] in a temporary folder, or null.
 $result = \tool_aibridge\media_converter::convert_file($file, ['imagemaxside' => 2000, 'minsaving' => 0.8]);
 ```
+
+### Live conversations
+
+In a live conversation, the user talks with an AI, which answers at once and
+can be interrupted. The sound goes directly between the browser and the
+provider, by WebRTC. The bridge opens the conversation with the secret API key,
+limits how long it lasts, and can end it. For now, there is one service: OpenAI's
+GPT-Live, which costs about $0.05 a minute (January 2027).
+
+```php
+use tool_aibridge\action\open_live;
+use tool_aibridge\live\conversation;
+use tool_aibridge\live\service;
+
+// The browser needs to know how to connect, e.g. "openai", before it makes its offer.
+$provider = conversation::get_provider($context, $USER->id);
+$name = service::create($provider)->get_name();
+
+// The browser sends its offer. 120 is the most seconds the conversation can last (0 for the site's usual limit).
+$action = new open_live($context->id, $USER->id, $instructions, $greeting, $offer, $voice);
+$action->set_purpose('mod_vocab', 'talk');
+$response = conversation::open($action, 120, $provider->get_id());
+if ($response->get_success()) {
+    $answer = $response->get_content();         // For the browser, to connect.
+    $seconds = $response->get_seconds();        // How long it can last: less, if the user has less time left today.
+    $id = $response->get_conversationid();
+}
+
+// Later requests from the same user.
+conversation::get($id, $USER->id)->wrap_up();   // Shortly before the end: tell the AI to say goodbye.
+conversation::get($id, $USER->id)->finish();    // At the end, even if the browser has closed the connection.
+```
+
+* The browser shows the time and ends the conversation. If it does not, the
+  scheduled task "End live conversations that are over their time limit" does, so
+  cron must run every minute.
+* The time is measured by the server, from when the conversation was opened
+  until `finish()`. Until then, all of its time limit counts as used.
+* By default, a conversation lasts at most 3 minutes, and each user has 10
+  minutes a day. The owner of a provider has no daily limit. Administrators can
+  change this, and set a limit for the whole site, on the settings page.
+* A user has one conversation at a time. Opening another ends the first.
+* The bridge does not see or keep what is said. The browser receives it as text,
+  so a plugin that assesses it should remember that it comes from the browser.
+* The "Test" icon checks the model and the API key, and does not start a conversation.
+
+To add another service, write a class like `\tool_aibridge\live\openai`, add its
+host in `\tool_aibridge\live\service`, and add a preset. The plugin needs some
+JavaScript that connects to it.
 
 Other useful methods:
 
@@ -306,6 +357,7 @@ that are filled in when the request is sent:
 | `{{FILE_URI}}` | Instead of `{{FILE_BASE64}}`, for providers whose files are uploaded first |
 | `{{TEXT}}`, `{{VOICE}}`, `{{LANGUAGE}}` | Speech |
 | `{{SPEAKER}}`, `{{GENDER}}`, `{{ROLE}}`, `{{AUDIOFORMAT}}` | Speech, in conversations (`{{AUDIOFORMAT}}` is `wav`) |
+| `{{INSTRUCTIONS}}`, `{{GREETING}}`, `{{OFFER}}`, `{{VOICE}}` | Live conversations. The return path leads to what the browser needs to connect |
 | `{{PROMPT}}`, `{{SIZE}}`, `{{RATIO}}`, `{{QUALITY}}`, `{{STYLE}}` | Images. Sizes and ratios come from `SIZE_SQUARE`, `RATIO_LANDSCAPE`, etc. in "Default values" |
 
 Values are JSON-escaped, so put quotes round string tokens (`"{{PROMPT}}"`)

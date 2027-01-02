@@ -85,6 +85,7 @@ class logger {
         $days = (int) get_config('tool_aibridge', 'logretention');
         if ($days > 0) {
             $DB->delete_records_select(self::TABLE, 'timecreated < :before', ['before' => $now - ($days * DAYSECS)]);
+            live\conversation::cleanup($now - ($days * DAYSECS));
         }
         $days = (int) get_config('tool_aibridge', 'contentretention');
         if ($days > 0) {
